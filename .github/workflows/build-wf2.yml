@@ -500,6 +500,8 @@ jobs:
           git clone --depth 1 --single-branch \
             https://github.com/pymumu/luci-app-smartdns.git \
             feeds/luci/applications/luci-app-smartdns
+          rm -rf feeds/packages/net/mwan3
+          rm -rf feeds/luci/applications/luci-app-mwan3
           git clone --depth 1 --single-branch --branch openwrt-25.12 \
             https://github.com/dl12345/mwan3.git \
             feeds/packages/net/mwan3
