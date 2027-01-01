@@ -672,7 +672,7 @@ jobs:
           native_conntrack_patch="target/linux/generic/hack-${WF2_KERNEL_PATCHVER}/952-net-conntrack-events-support-multiple-registrant.patch"
           turboacc_conntrack_patch="target/linux/generic/hack-${WF2_KERNEL_PATCHVER}/952-add-net-conntrack-events-support-multiple-registrant.patch"
           if test -s "${native_conntrack_patch}"; then
-            grep -q '^config NF_CONNTRACK_CHAIN_EVENTS$' "${native_conntrack_patch}" || {
+            grep -q '^+config NF_CONNTRACK_CHAIN_EVENTS$' "${native_conntrack_patch}" || {
               echo "ImmortalWrt conntrack patch does not provide the TurboACC-required chain events."
               exit 1
             }
