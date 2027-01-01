@@ -37,6 +37,15 @@ The watchdog can still reload the WCN36xx driver after confirmed failures,
 which interrupts AP clients. These scripts were adapted from another MSM8916
 project and have not been validated on WF2.
 
+On first boot, WF2 configures dnsmasq to forward to SmartDNS on localhost port
+6053, with a small non-persistent cache and AliDNS/DNSPod UDP upstreams. The
+same one-way DNS chain used by the R3G profile is retained, while AdGuardHome
+remains an optional manually installed core managed by its LuCI page. nlbwmon
+and vnstat start for traffic accounting. Netdata, irqbalance, mwan3, and UPnP
+are kept stopped until memory, interrupt distribution, WAN topology, and port
+mapping needs have been checked. These are first-boot software defaults; they
+do not claim WF2 hardware behavior has been tested.
+
 The build imports WF2's four WCN36xx mac80211 backports for one STA plus one
 AP, and fixes the malformed hunk header in the WF2 power-save patch. With one
 radio, AP and STA must share a channel; an upstream channel change can move

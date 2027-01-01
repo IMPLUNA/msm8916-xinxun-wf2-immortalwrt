@@ -519,6 +519,102 @@ jobs:
             ./scripts/feeds install -a -p "${feed}"
           done
 
+          mkdir -p package/base-files/files/etc/uci-defaults
+          cat > package/base-files/files/etc/uci-defaults/98-wf2-defaults <<'UCI_EOF'
+          #!/bin/sh
+          # WF2 first-boot defaults adapted from the R3G profile.
+          # Keep the changes to services and userspace policy that do not depend
+          # on the R3G board's MT7621 USB/GPIO wiring.
+
+          # SmartDNS listens on a dedicated local port; dnsmasq remains the LAN
+          # DHCP/DNS entry point and forwards queries to it without a loop.
+          if [ -x /etc/init.d/smartdns ] && uci -q get 'dhcp.@dnsmasq[0]' >/dev/null 2>&1; then
+            SMARTDNS_SECTION="$(uci -q show smartdns 2>/dev/null |
+              sed -n 's/^\(smartdns\.[^=]*\)=smartdns$/\1/p' | head -n 1)"
+            if [ -z "$SMARTDNS_SECTION" ]; then
+              SMARTDNS_ID="$(uci -q add smartdns smartdns 2>/dev/null)"
+              [ -n "$SMARTDNS_ID" ] && SMARTDNS_SECTION="smartdns.$SMARTDNS_ID"
+            fi
+
+            if [ -n "$SMARTDNS_SECTION" ]; then
+              uci -q set "${SMARTDNS_SECTION}.enabled=1"
+              uci -q set "${SMARTDNS_SECTION}.server_name=WF2-SmartDNS"
+              uci -q set "${SMARTDNS_SECTION}.port=6053"
+              uci -q set "${SMARTDNS_SECTION}.auto_set_dnsmasq=0"
+              uci -q set "${SMARTDNS_SECTION}.tcp_server=1"
+              uci -q set "${SMARTDNS_SECTION}.ipv6_server=1"
+              uci -q set "${SMARTDNS_SECTION}.bind_device=0"
+              uci -q set "${SMARTDNS_SECTION}.dualstack_ip_selection=1"
+              uci -q set "${SMARTDNS_SECTION}.serve_expired=1"
+              uci -q set "${SMARTDNS_SECTION}.prefetch_domain=0"
+              uci -q set "${SMARTDNS_SECTION}.cache_persist=0"
+              uci -q set "${SMARTDNS_SECTION}.cache_size=4096"
+              uci -q set "${SMARTDNS_SECTION}.resolve_local_hostnames=1"
+              uci -q set "${SMARTDNS_SECTION}.coredump=0"
+              uci -q set "${SMARTDNS_SECTION}.log_level=error"
+              uci -q set "${SMARTDNS_SECTION}.log_output_mode=syslog"
+
+              while uci -q get 'smartdns.@server[0]' >/dev/null 2>&1; do
+                uci -q delete 'smartdns.@server[0]'
+              done
+              uci -q delete smartdns.alidns
+              uci -q set smartdns.alidns=server
+              uci -q set smartdns.alidns.enabled=1
+              uci -q set smartdns.alidns.name=AliDNS
+              uci -q set smartdns.alidns.ip=223.5.5.5
+              uci -q set smartdns.alidns.port=53
+              uci -q set smartdns.alidns.type=udp
+              uci -q set smartdns.alidns.blacklist_ip=0
+
+              uci -q delete smartdns.dnspod
+              uci -q set smartdns.dnspod=server
+              uci -q set smartdns.dnspod.enabled=1
+              uci -q set smartdns.dnspod.name=DNSPod
+              uci -q set smartdns.dnspod.ip=119.29.29.29
+              uci -q set smartdns.dnspod.port=53
+              uci -q set smartdns.dnspod.type=udp
+              uci -q set smartdns.dnspod.blacklist_ip=0
+              uci -q commit smartdns
+
+              /etc/init.d/smartdns enable >/dev/null 2>&1 || true
+              /etc/init.d/smartdns restart >/dev/null 2>&1 ||
+                /etc/init.d/smartdns start >/dev/null 2>&1 || true
+              if pidof smartdns >/dev/null 2>&1; then
+                uci -q set 'dhcp.@dnsmasq[0].noresolv=1'
+                uci -q delete 'dhcp.@dnsmasq[0].server'
+                uci -q add_list 'dhcp.@dnsmasq[0].server=127.0.0.1#6053'
+                uci -q commit dhcp
+                /etc/init.d/dnsmasq restart >/dev/null 2>&1 || true
+              fi
+            fi
+          fi
+
+          # Keep conntrack accounting reliable under bursts without copying the
+          # R3G-specific memory assumptions into this 4G handheld device.
+          if [ -x /etc/init.d/nlbwmon ]; then
+            uci -q set 'nlbwmon.@nlbwmon[0].netlink_buffer_size=1048576'
+            uci -q commit nlbwmon
+            /etc/init.d/nlbwmon enable >/dev/null 2>&1 || true
+            /etc/init.d/nlbwmon start >/dev/null 2>&1 || true
+          fi
+          if [ -x /etc/init.d/vnstat ]; then
+            /etc/init.d/vnstat enable >/dev/null 2>&1 || true
+            /etc/init.d/vnstat start >/dev/null 2>&1 || true
+          fi
+
+          # Do not start heavier or topology-dependent daemons automatically.
+          # Users can enable them after checking memory, WANs, and port mappings.
+          for service in netdata irqbalance mwan3 miniupnpd; do
+            if [ -x "/etc/init.d/$service" ]; then
+              "/etc/init.d/$service" stop >/dev/null 2>&1 || true
+              "/etc/init.d/$service" disable >/dev/null 2>&1 || true
+            fi
+          done
+          exit 0
+          UCI_EOF
+          chmod 0755 package/base-files/files/etc/uci-defaults/98-wf2-defaults
+          sh -n package/base-files/files/etc/uci-defaults/98-wf2-defaults
+
           cat > .config <<'CONFIG_EOF'
           CONFIG_TARGET_msm89xx=y
           CONFIG_TARGET_msm89xx_msm8916=y
@@ -578,9 +674,12 @@ jobs:
           CONFIG_PACKAGE_curl=y
           CONFIG_PACKAGE_nano=y
           CONFIG_PACKAGE_htop=y
+          CONFIG_PACKAGE_ethtool=y
           CONFIG_PACKAGE_ip-full=y
+          CONFIG_PACKAGE_conntrack=y
           CONFIG_PACKAGE_tcpdump-mini=y
           CONFIG_PACKAGE_iperf3=y
+          CONFIG_PACKAGE_openssl-util=y
           CONFIG_PACKAGE_usbutils=y
           CONFIG_PACKAGE_adb=y
           CONFIG_PACKAGE_kmod-usb-serial=y
