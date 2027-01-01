@@ -602,12 +602,11 @@ jobs:
             /etc/init.d/vnstat start >/dev/null 2>&1 || true
           fi
 
-          # Use a smaller 25%-of-RAM ZRAM capacity than the package's 50%
-          # fallback because this image carries modem and monitoring services.
+          # Match the zram-swap package's default capacity of half the RAM.
           if [ -x /etc/init.d/zram ]; then
             RAM_KB="$(awk '/^MemTotal:/ { print $2; exit }' /proc/meminfo)"
             if [ -n "$RAM_KB" ]; then
-              ZRAM_MB="$((RAM_KB / 4096))"
+              ZRAM_MB="$((RAM_KB / 2048))"
               [ "$ZRAM_MB" -ge 32 ] || ZRAM_MB=32
               uci -q set 'system.@system[0].zram_size_mb='"$ZRAM_MB"
               uci -q set 'system.@system[0].zram_priority=100'

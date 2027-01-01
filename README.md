@@ -46,7 +46,7 @@ are kept stopped until memory, interrupt distribution, WAN topology, and port
 mapping needs have been checked. These are first-boot software defaults; they
 do not claim WF2 hardware behavior has been tested.
 The image also includes `kmod-zram` and `zram-swap`; first boot configures a
-zram swap capacity equal to 25% of detected RAM (at least 32 MiB) and starts
+zram swap capacity equal to 50% of detected RAM (at least 32 MiB) and starts
 the swap service. The module and service are included only because the
 ImmortalWrt 25.12.3 kernel package definition builds `zsmalloc.ko` and
 `zram.ko` when `kmod-zram` is selected.
