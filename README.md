@@ -45,11 +45,28 @@ and vnstat start for traffic accounting. Netdata, irqbalance, mwan3, and UPnP
 are kept stopped until memory, interrupt distribution, WAN topology, and port
 mapping needs have been checked. These are first-boot software defaults; they
 do not claim WF2 hardware behavior has been tested.
+The image includes ImmortalWrt's `cpufreq` helper and LuCI CPU frequency page.
+The page can select governors and frequency limits exposed by the WF2 kernel;
+the kernel's initial governor remains `schedutil` until changed in LuCI.
 The image also includes `kmod-zram` and `zram-swap`; first boot configures a
 zram swap capacity equal to 50% of detected RAM (at least 32 MiB) and starts
-the swap service. The module and service are included only because the
-ImmortalWrt 25.12.3 kernel package definition builds `zsmalloc.ko` and
-`zram.ko` when `kmod-zram` is selected.
+the swap service with the `lzo-rle` compressor. The build explicitly enables
+the matching kernel backend and default compressor, and adds `lzo-rle` to the
+LuCI System → System ZRAM algorithm list. The module and service are included
+only because the ImmortalWrt 25.12.3 kernel package definition builds
+`zsmalloc.ko` and `zram.ko` when `kmod-zram` is selected. Enable or disable
+the service from System → Startup.
+
+The build imports the WF2 upstream `power`, `reset`, and `reboot` button
+handlers from the pinned support commit. Its PMIC power key powers off after a
+three-second hold; the GPIO reset/recovery key retains the upstream short-press
+reboot, failsafe, and long-press factory-reset behavior. LuCI's Reboot page has
+separate Reboot and Power Off actions. The original Advanced Reboot page is
+renamed Advanced Shutdown and keeps its confirmed power-off action; its
+dual-partition controls are hidden because WF2 is not a supported dual-firmware
+device. Both power-off actions call `/sbin/poweroff`. This requests an orderly
+system shutdown; whether the external power-bank board then cuts power to the
+410 module still requires device testing.
 
 The build imports WF2's four WCN36xx mac80211 backports for one STA plus one
 AP, and fixes the malformed hunk header in the WF2 power-save patch. With one

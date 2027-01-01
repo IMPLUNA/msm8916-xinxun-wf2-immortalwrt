@@ -109,6 +109,17 @@ jobs:
           test ! -e immortalwrt/target/linux/msm89xx
           cp -a "${RUNNER_TEMP}/wf2-support/target/linux/msm89xx" \
             immortalwrt/target/linux/msm89xx
+          button_dir="immortalwrt/package/base-files/files/etc/rc.button"
+          mkdir -p "${button_dir}"
+          for button_script in power reset reboot; do
+            source_script="${RUNNER_TEMP}/wf2-support/package/base-files/files/etc/rc.button/${button_script}"
+            test -s "${source_script}" || {
+              echo "Missing WF2 upstream button script: ${button_script}"
+              exit 1
+            }
+            cp "${source_script}" "${button_dir}/${button_script}"
+          done
+          echo "Imported upstream power, reset, and reboot button handlers."
           python3 - <<'PY_KERNEL'
           from pathlib import Path
 
@@ -209,10 +220,10 @@ jobs:
           include $(INCLUDE_DIR)/package.mk
 
           define Package/wifi-sta-late
-          	SECTION:=utils
-          	CATEGORY:=Utilities
-          	TITLE:=Late STA service and netifd guard for WCN36xx
-          	DEPENDS:=+iw +wpad-mbedtls +ip-full +jsonfilter +procd
+          SECTION:=utils
+          CATEGORY:=Utilities
+          TITLE:=Late STA service and netifd guard for WCN36xx
+          DEPENDS:=+iw +wpad-mbedtls +ip-full +jsonfilter +procd
           endef
 
           define Package/wifi-sta-late/conffiles
@@ -223,11 +234,13 @@ jobs:
           endef
 
           define Package/wifi-sta-late/install
-          	$(CP) ./root/* $(1)/
+          STA_PACKAGE_EOF
+          printf '\t$(CP) ./root/* $(1)/\n' >> immortalwrt/package/wifi-sta-late/Makefile
+          cat >> immortalwrt/package/wifi-sta-late/Makefile <<'STA_PACKAGE_END_EOF'
           endef
 
           $(eval $(call BuildPackage,wifi-sta-late))
-          STA_PACKAGE_EOF
+          STA_PACKAGE_END_EOF
           cp -a "${RUNNER_TEMP}/sta-support/packages/luci-app-wifi-sta" \
             immortalwrt/package/luci-app-wifi-sta
 
@@ -307,6 +320,170 @@ jobs:
               >> feeds.conf.default
           fi
           ./scripts/feeds update -a
+
+      - name: Add separate shutdown and advanced shutdown controls
+        run: |
+          cd immortalwrt
+          python3 - <<'PY_POWER_UI'
+          from pathlib import Path
+
+          def replace_once(path, old, new):
+              text = path.read_text()
+              if text.count(old) != 1:
+                  raise SystemExit(f"Unexpected LuCI source context in {path}")
+              path.write_text(text.replace(old, new, 1))
+
+          reboot = Path(
+              "modules/luci-mod-system/htdocs/luci-static/resources/view/system/reboot.js"
+          )
+          replace_once(
+              reboot,
+              "'require uci';\n",
+              "'require uci';\n'require fs';\n",
+          )
+          replace_once(
+              reboot,
+              "\t\t}, _('Perform reboot')));\n\n\t\treturn body;",
+              "\t\t}, _('Perform reboot')));\n"
+              "\t\tbody.appendChild(E('br'));\n"
+              "\t\tbody.appendChild(E('button', {\n"
+              "\t\t\t'class': 'cbi-button cbi-button-reset important',\n"
+              "\t\t\t'click': ui.createHandlerFn(this, 'handlePowerOff')\n"
+              "\t\t}, _('Power Off')));\n\n\t\treturn body;",
+          )
+          replace_once(
+              reboot,
+              "\thandleReboot: function(ev) {",
+              "\thandlePowerOff: function(ev) {\n"
+              "\t\tui.showModal(_('Power Off Device'), [\n"
+              "\t\t\tE('p', _('This will shut down the operating system.')),\n"
+              "\t\t\tE('div', { 'class': 'right' }, [\n"
+              "\t\t\t\tE('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),\n"
+              "\t\t\t\t' ',\n"
+              "\t\t\t\tE('button', {\n"
+              "\t\t\t\t\t'class': 'btn cbi-button cbi-button-negative important',\n"
+              "\t\t\t\t\t'click': function() {\n"
+              "\t\t\t\t\t\treturn fs.exec('/sbin/poweroff').then(function() {\n"
+              "\t\t\t\t\t\t\tui.showModal(_('Shutting down…'), [\n"
+              "\t\t\t\t\t\t\t\tE('p', { 'class': 'spinning' }, _('Waiting for device to shut down...'))\n"
+              "\t\t\t\t\t\t\t]);\n"
+              "\t\t\t\t\t\t}).catch(function(e) {\n"
+              "\t\t\t\t\t\t\tui.addNotification(null, E('p', e.message));\n"
+              "\t\t\t\t\t\t});\n"
+              "\t\t\t\t\t}\n"
+              "\t\t\t\t}, _('Proceed'))\n"
+              "\t\t\t])\n"
+              "\t\t]);\n"
+              "\t},\n\n"
+              "\thandleReboot: function(ev) {",
+          )
+
+          acl = Path("modules/luci-mod-system/root/usr/share/rpcd/acl.d/luci-mod-system.json")
+          replace_once(
+              acl,
+              '\t"luci-mod-system-reboot": {\n'
+              '\t\t"description": "Allow rebooting the device",\n'
+              '\t\t"write": {\n'
+              '\t\t\t"file": {\n'
+              '\t\t\t\t"/sbin/reboot": [ "exec" ]',
+              '\t"luci-mod-system-reboot": {\n'
+              '\t\t"description": "Allow rebooting the device",\n'
+              '\t\t"write": {\n'
+              '\t\t\t"file": {\n'
+              '\t\t\t\t"/sbin/reboot": [ "exec" ],\n'
+              '\t\t\t\t"/sbin/poweroff": [ "exec" ]',
+          )
+
+          advanced = Path(
+              "feeds/luci/applications/luci-app-advanced-reboot/"
+              "htdocs/luci-static/resources/view/system/advanced-reboot.js"
+          )
+          text = advanced.read_text()
+          start = text.index("\tload: function () {")
+          end = text.index("\n\thandleSaveApply:", start)
+          replacement = (
+              "	load: function () {\n"
+              "		return Promise.all([\n"
+              "			uci.changes(),\n"
+              "			L.resolveDefault(fs.stat(\"/sbin/poweroff\"), null),\n"
+              "		]);\n"
+              "	},\n"
+              "\n"
+              "	render: function (data) {\n"
+              "		var changes = data[0],\n"
+              "			poweroff_supported = data[1] != null;\n"
+              "\n"
+              "		var body = E([\n"
+              "			E(\"h2\", _(\"Advanced Shutdown\")),\n"
+              "			E(\"p\", _(\"This page performs an orderly system shutdown.\")),\n"
+              "		]);\n"
+              "\n"
+              "		for (var config in changes || {}) {\n"
+              "			body.appendChild(\n"
+              "				E(\n"
+              "					\"p\",\n"
+              "					{ class: \"alert-message warning\" },\n"
+              "					_(\"Warning: Unsaved changes will be lost when the system shuts down.\")\n"
+              "				)\n"
+              "			);\n"
+              "			break;\n"
+              "		}\n"
+              "\n"
+              "		body.appendChild(E(\"hr\"));\n"
+              "		body.appendChild(\n"
+              "			poweroff_supported\n"
+              "				? E(\n"
+              "					\"button\",\n"
+              "					{\n"
+              "						class: \"btn cbi-button cbi-button-apply important\",\n"
+              "						click: ui.createHandlerFn(this, \"handlePowerOff\"),\n"
+              "					},\n"
+              "					_(\"Perform power off...\")\n"
+              "				)\n"
+              "				: E(\n"
+              "					\"p\",\n"
+              "					{ class: \"alert-message warning\" },\n"
+              "					_(\"Warning: This system does not support powering off!\")\n"
+              "				)\n"
+              "		);\n"
+              "\n"
+              "		return body;\n"
+              "	},"
+          )
+          advanced.write_text(text[:start] + replacement + text[end:])
+
+          menu = Path(
+              "feeds/luci/applications/luci-app-advanced-reboot/"
+              "root/usr/share/luci/menu.d/luci-app-advanced-reboot.json"
+          )
+          replace_once(menu, '"title": "Advanced Reboot"', '"title": "Advanced Shutdown"')
+
+          advanced_po = Path(
+              "feeds/luci/applications/luci-app-advanced-reboot/po/zh_Hans/advanced-reboot.po"
+          )
+          replace_once(
+              advanced_po,
+              'msgid "Advanced Reboot"\nmsgstr "高级重启"',
+              'msgid "Advanced Shutdown"\nmsgstr "高级关机"',
+          )
+
+          base_po = Path("modules/luci-base/po/zh_Hans/base.po")
+          po_text = base_po.read_text()
+          entries = [
+              ('Power Off', '关机'),
+              ('Power Off Device', '确认关机'),
+              ('This will shut down the operating system.', '这将正常关闭设备系统。'),
+              ('Warning: Unsaved changes will be lost when the system shuts down.', '警告：系统关机时，未保存的更改将会丢失。'),
+              ('Proceed', '继续'),
+              ('Shutting down…', '正在关机…'),
+              ('Waiting for device to shut down...', '正在等待设备关机…'),
+          ]
+          for msgid, msgstr in entries:
+              if f'msgid "{msgid}"' not in po_text:
+                  po_text += f'\nmsgid "{msgid}"\nmsgstr "{msgstr}"\n'
+          base_po.write_text(po_text)
+          print("Added ordinary poweroff, reboot, and Advanced Shutdown LuCI actions.")
+          PY_POWER_UI
 
       - name: Add Argon, DNS, monitoring, and multi-WAN packages
         run: |
@@ -519,6 +696,23 @@ jobs:
             ./scripts/feeds install -a -p "${feed}"
           done
 
+          python3 - <<'PY_LUCI_ZRAM'
+          from pathlib import Path
+
+          path = Path(
+              "feeds/luci/modules/luci-mod-system/htdocs/luci-static/"
+              "resources/view/system/system.js"
+          )
+          text = path.read_text()
+          old = "\t\t\to.value('lzo', 'lzo');\n"
+          new = old + "\t\t\to.value('lzo-rle', 'lzo-rle');\n"
+          if text.count(old) != 1:
+              raise SystemExit(
+                  "Unexpected LuCI ZRAM algorithm list; refusing to patch it."
+              )
+          path.write_text(text.replace(old, new, 1))
+          PY_LUCI_ZRAM
+
           mkdir -p package/base-files/files/etc/uci-defaults
           cat > package/base-files/files/etc/uci-defaults/98-wf2-defaults <<'UCI_EOF'
           #!/bin/sh
@@ -610,6 +804,7 @@ jobs:
               [ "$ZRAM_MB" -ge 32 ] || ZRAM_MB=32
               uci -q set 'system.@system[0].zram_size_mb='"$ZRAM_MB"
               uci -q set 'system.@system[0].zram_priority=100'
+              uci -q set 'system.@system[0].zram_comp_algo=lzo-rle'
               uci -q commit system
               /etc/init.d/zram enable >/dev/null 2>&1 || true
               /etc/init.d/zram start >/dev/null 2>&1 || true
@@ -636,12 +831,14 @@ jobs:
           CONFIG_PACKAGE_luci=y
           CONFIG_PACKAGE_luci-compat=y
           CONFIG_PACKAGE_luci-app-store=y
+          CONFIG_PACKAGE_luci-app-advanced-reboot=y
           CONFIG_PACKAGE_wifi-sta-late=y
           CONFIG_PACKAGE_luci-app-wifi-sta=y
           CONFIG_PACKAGE_wpad-mbedtls=y
           CONFIG_LUCI_LANG_zh_Hans=y
           CONFIG_PACKAGE_luci-theme-argon=y
           CONFIG_PACKAGE_luci-i18n-base-zh-cn=y
+          CONFIG_PACKAGE_luci-i18n-advanced-reboot-zh-cn=y
           CONFIG_PACKAGE_firewall4=y
           CONFIG_PACKAGE_nftables-json=y
           CONFIG_PACKAGE_luci-app-firewall=y
@@ -660,6 +857,9 @@ jobs:
           CONFIG_PACKAGE_netdata=y
           CONFIG_PACKAGE_luci-app-netdata=y
           CONFIG_PACKAGE_luci-i18n-netdata-zh-cn=y
+          CONFIG_PACKAGE_cpufreq=y
+          CONFIG_PACKAGE_luci-app-cpufreq=y
+          CONFIG_PACKAGE_luci-i18n-cpufreq-zh-cn=y
           CONFIG_PACKAGE_nlbwmon=y
           CONFIG_PACKAGE_luci-app-nlbwmon=y
           CONFIG_PACKAGE_luci-i18n-nlbwmon-zh-cn=y
@@ -683,6 +883,8 @@ jobs:
           CONFIG_PACKAGE_luci-i18n-watchcat-zh-cn=y
           CONFIG_PACKAGE_kmod-zram=y
           CONFIG_PACKAGE_zram-swap=y
+          CONFIG_KERNEL_ZRAM_BACKEND_LZO=y
+          CONFIG_KERNEL_ZRAM_DEF_COMP_LZORLE=y
           CONFIG_PACKAGE_luci-app-wol=y
           CONFIG_PACKAGE_luci-i18n-wol-zh-cn=y
           CONFIG_PACKAGE_luci-app-ttyd=y
@@ -797,17 +999,24 @@ jobs:
           for symbol in \
             CONFIG_TARGET_msm89xx_msm8916_DEVICE_openstick-wf2 \
             CONFIG_PACKAGE_luci-theme-argon \
+            CONFIG_PACKAGE_luci-app-advanced-reboot \
+            CONFIG_PACKAGE_luci-i18n-advanced-reboot-zh-cn \
             CONFIG_PACKAGE_mwan3 \
             CONFIG_PACKAGE_luci-app-adguardhome-tk \
             CONFIG_PACKAGE_smartdns \
             CONFIG_PACKAGE_luci-app-smartdns \
             CONFIG_PACKAGE_netdata \
             CONFIG_PACKAGE_luci-app-netdata \
+            CONFIG_PACKAGE_cpufreq \
+            CONFIG_PACKAGE_luci-app-cpufreq \
+            CONFIG_PACKAGE_luci-i18n-cpufreq-zh-cn \
             CONFIG_PACKAGE_luci-app-turboacc \
             CONFIG_PACKAGE_luci-i18n-turboacc-zh-cn \
             CONFIG_PACKAGE_kmod-nft-fullcone \
             CONFIG_PACKAGE_kmod-zram \
             CONFIG_PACKAGE_zram-swap \
+            CONFIG_KERNEL_ZRAM_BACKEND_LZO \
+            CONFIG_KERNEL_ZRAM_DEF_COMP_LZORLE \
             CONFIG_PACKAGE_modemmanager \
             CONFIG_PACKAGE_libqmi-utils \
             CONFIG_PACKAGE_luci-proto-qmi; do
