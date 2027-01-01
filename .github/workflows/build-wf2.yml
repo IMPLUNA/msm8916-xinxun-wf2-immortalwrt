@@ -665,8 +665,25 @@ jobs:
           PY_NFT_DUPLICATE
           test ! -e package/network/utils/nftables/patches/100-nftables-add-fullcone-expression-support.patch
 
+          # ImmortalWrt already carries its maintained implementation of
+          # conntrack multi-registrant events. TurboACC imports an older copy
+          # under a different filename; applying both makes the native patch
+          # fail later in the kernel patch series.
+          native_conntrack_patch="target/linux/generic/hack-${WF2_KERNEL_PATCHVER}/952-net-conntrack-events-support-multiple-registrant.patch"
+          turboacc_conntrack_patch="target/linux/generic/hack-${WF2_KERNEL_PATCHVER}/952-add-net-conntrack-events-support-multiple-registrant.patch"
+          if test -s "${native_conntrack_patch}"; then
+            grep -q '^config NF_CONNTRACK_CHAIN_EVENTS$' "${native_conntrack_patch}" || {
+              echo "ImmortalWrt conntrack patch does not provide the TurboACC-required chain events."
+              exit 1
+            }
+            rm -f "${turboacc_conntrack_patch}"
+            echo "Using ImmortalWrt's native conntrack multi-registrant patch."
+          else
+            echo "Missing ImmortalWrt conntrack multi-registrant patch."
+            exit 1
+          fi
+
           for patch in \
-            "target/linux/generic/hack-${WF2_KERNEL_PATCHVER}/952-add-net-conntrack-events-support-multiple-registrant.patch" \
             "target/linux/generic/hack-${WF2_KERNEL_PATCHVER}/953-net-patch-linux-kernel-to-support-shortcut-fe.patch" \
             "target/linux/generic/hack-${WF2_KERNEL_PATCHVER}/982-add-bcm-fullconenat-support.patch" \
             package/network/config/firewall4/patches/001-firewall4-add-support-for-fullcone-nat.patch \
