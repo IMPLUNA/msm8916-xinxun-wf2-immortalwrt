@@ -334,7 +334,7 @@ jobs:
               path.write_text(text.replace(old, new, 1))
 
           reboot = Path(
-              "modules/luci-mod-system/htdocs/luci-static/resources/view/system/reboot.js"
+              "feeds/luci/modules/luci-mod-system/htdocs/luci-static/resources/view/system/reboot.js"
           )
           replace_once(
               reboot,
@@ -378,7 +378,7 @@ jobs:
               "\thandleReboot: function(ev) {",
           )
 
-          acl = Path("modules/luci-mod-system/root/usr/share/rpcd/acl.d/luci-mod-system.json")
+          acl = Path("feeds/luci/modules/luci-mod-system/root/usr/share/rpcd/acl.d/luci-mod-system.json")
           replace_once(
               acl,
               '\t"luci-mod-system-reboot": {\n'
@@ -467,7 +467,7 @@ jobs:
               'msgid "Advanced Shutdown"\nmsgstr "高级关机"',
           )
 
-          base_po = Path("modules/luci-base/po/zh_Hans/base.po")
+          base_po = Path("feeds/luci/modules/luci-base/po/zh_Hans/base.po")
           po_text = base_po.read_text()
           entries = [
               ('Power Off', '关机'),
