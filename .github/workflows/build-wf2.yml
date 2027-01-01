@@ -906,7 +906,7 @@ jobs:
           CONFIG_PACKAGE_kmod-usb-serial-option=y
           CONFIG_PACKAGE_kmod-usb-acm=y
           CONFIG_PACKAGE_usb-modeswitch=y
-          CONFIG_PACKAGE_libqmi-utils=y
+          CONFIG_PACKAGE_qmi-utils=y
           CONFIG_PACKAGE_mbim-utils=y
           CONFIG_PACKAGE_modemmanager=y
           CONFIG_PACKAGE_luci-proto-qmi=y
@@ -1020,7 +1020,7 @@ jobs:
             CONFIG_KERNEL_ZRAM_BACKEND_LZO \
             CONFIG_KERNEL_ZRAM_DEF_COMP_LZORLE \
             CONFIG_PACKAGE_modemmanager \
-            CONFIG_PACKAGE_libqmi-utils \
+            CONFIG_PACKAGE_qmi-utils \
             CONFIG_PACKAGE_luci-proto-qmi; do
             grep -qx "${symbol}=y" .config || {
               echo "Required WF2 selection was removed by Kconfig: ${symbol}"
@@ -1079,7 +1079,7 @@ jobs:
           fi
           echo "Final WF2 package architecture: $(grep -E '^CONFIG_TARGET_ARCH_PACKAGES=' .config)"
           echo "Final selected modem packages:"
-          grep -E '^CONFIG_PACKAGE_(modemmanager|libqmi-utils|mbim-utils|luci-proto-qmi|luci-proto-mbim|luci-proto-modemmanager|qmodem|luci-app-qmodem-next)=y$' .config || true
+          grep -E '^CONFIG_PACKAGE_(modemmanager|qmi-utils|mbim-utils|luci-proto-qmi|luci-proto-mbim|luci-proto-modemmanager|qmodem|luci-app-qmodem-next)=y$' .config || true
 
       - name: Build firmware
         run: |
