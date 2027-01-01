@@ -48,6 +48,11 @@ on:
         required: false
         type: boolean
         default: false
+      enable_irqbalance:
+        description: "irqbalance service and LuCI management (service is not enabled by default)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -506,6 +511,7 @@ jobs:
           ENABLE_DDNS: ${{ inputs.enable_ddns }}
           ENABLE_TRAVELMATE: ${{ inputs.enable_travelmate }}
           ENABLE_DOCKER: ${{ inputs.enable_docker }}
+          ENABLE_IRQBALANCE: ${{ inputs.enable_irqbalance }}
         run: |
           cd immortalwrt
           ./scripts/feeds update -i
@@ -665,6 +671,12 @@ jobs:
           CONFIG_VETH=y
           DOCKER_KERNEL_EOF
           fi
+          if [ "${ENABLE_IRQBALANCE}" = "true" ]; then
+            cat >> .config <<'IRQBALANCE_EOF'
+          CONFIG_PACKAGE_irqbalance=y
+          CONFIG_PACKAGE_luci-app-irqbalance=y
+          IRQBALANCE_EOF
+          fi
           make defconfig
           for symbol in \
             CONFIG_TARGET_msm89xx_msm8916_DEVICE_openstick-wf2 \
@@ -686,6 +698,14 @@ jobs:
               exit 1
             }
           done
+          if [ "${ENABLE_IRQBALANCE}" = "true" ]; then
+            for symbol in CONFIG_PACKAGE_irqbalance CONFIG_PACKAGE_luci-app-irqbalance; do
+              grep -qx "${symbol}=y" .config || {
+                echo "irqbalance selection was removed by Kconfig: ${symbol}"
+                exit 1
+              }
+            done
+          fi
           if grep -q '^CONFIG_PACKAGE_luci-app-5gmodem=y$' .config; then
             echo "Unexpected 5G modem LuCI package selected."
             exit 1

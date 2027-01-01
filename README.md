@@ -46,8 +46,10 @@ same radio.
 
 Optional workflow inputs add EasyTier (its ARM64 core and LuCI page),
 OpenAppFilter (compiled for the selected target), QModem, QModem TTL controls,
-SQM, banIP, DDNS, and Docker. EasyTier remains optional and off by default;
-enable it in the workflow when you want its mesh VPN and remote access tools.
+SQM, banIP, DDNS, Docker, and irqbalance with its LuCI page. These options are
+off by default. EasyTier remains optional; enable it when you want its mesh VPN
+and remote access tools. irqbalance installs its service and configuration,
+but does not enable the service automatically.
 
 Docker adds `dockerd`, the CLI, Compose v2, and LuCI management. When enabled,
 the build adds the cgroup, bridge, key, and veth options to the WF2 kernel
