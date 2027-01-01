@@ -678,6 +678,21 @@ jobs:
             }
             rm -f "${turboacc_conntrack_patch}"
             echo "Using ImmortalWrt's native conntrack multi-registrant patch."
+            turboacc_pernet_patch="target/linux/generic/hack-${WF2_KERNEL_PATCHVER}/954-net-conntrack-events-per-netns-ctnetlink-notifier.patch"
+            if test -e "${turboacc_pernet_patch}"; then
+              for marker in \
+                ctnetlink_net_id \
+                ctnetlink_conntrack_event_chain \
+                'return NOTIFY_DONE;' \
+                ctnetlink_net_ops; do
+                grep -q "${marker}" "${native_conntrack_patch}" || {
+                  echo "ImmortalWrt conntrack patch lacks native per-netns notifier support (${marker})."
+                  exit 1
+                }
+              done
+              rm -f "${turboacc_pernet_patch}"
+              echo "Using ImmortalWrt's native per-netns ctnetlink notifier implementation."
+            fi
           else
             echo "Missing ImmortalWrt conntrack multi-registrant patch."
             exit 1
