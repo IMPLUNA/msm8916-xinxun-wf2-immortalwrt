@@ -683,6 +683,65 @@ jobs:
             exit 1
           fi
 
+          # ImmortalWrt's native patch already implements chain event
+          # dispatch and exports nf_conntrack_{register,unregister}_notifier()
+          # for notifier_block users. Keep TurboACC's unrelated shortcut-fe
+          # networking changes, but drop its stale duplicate ecache hunks and
+          # call the native notifier API from the two shortcut-fe modules.
+          python3 - <<'PY_SHORTCUT_FE_COMPAT'
+          import os
+          from pathlib import Path
+
+          patch = Path(
+              f"target/linux/generic/hack-{os.environ['WF2_KERNEL_PATCHVER']}/"
+              "953-net-patch-linux-kernel-to-support-shortcut-fe.patch"
+          )
+          text = patch.read_text()
+          for target in (
+              "include/net/netfilter/nf_conntrack_ecache.h",
+              "net/netfilter/nf_conntrack_ecache.c",
+          ):
+              marker = f"--- a/{target}\n"
+              if text.count(marker) != 1:
+                  raise SystemExit(
+                      f"Expected one stale TurboACC conntrack section for {target}."
+                  )
+              start = text.index(marker)
+              next_file = text.find("\n--- a/", start + len(marker))
+              if next_file < 0:
+                  text = text[:start]
+              else:
+                  text = text[:start] + text[next_file + 1:]
+          patch.write_text(text)
+
+          source_files = (
+              Path("package/turboacc/shortcut-fe/fast-classifier/src/fast-classifier.c"),
+              Path("package/turboacc/shortcut-fe/shortcut-fe/src/sfe_cm.c"),
+          )
+          expected = {
+              "nf_conntrack_register_chain_notifier": 2,
+              "nf_conntrack_unregister_chain_notifier": 3,
+          }
+          found = dict.fromkeys(expected, 0)
+          for source in source_files:
+              source_text = source.read_text()
+              for old, count in expected.items():
+                  found[old] += source_text.count(old)
+                  source_text = source_text.replace(
+                      old,
+                      old.replace("_chain_notifier", "_notifier"),
+                  )
+              source.write_text(source_text)
+          if found != expected:
+              raise SystemExit(
+                  f"Unexpected TurboACC chain notifier call sites: {found}"
+              )
+          print(
+              "Kept native conntrack event handling and rebased "
+              "TurboACC shortcut-fe notifier API calls."
+          )
+          PY_SHORTCUT_FE_COMPAT
+
           for patch in \
             "target/linux/generic/hack-${WF2_KERNEL_PATCHVER}/953-net-patch-linux-kernel-to-support-shortcut-fe.patch" \
             "target/linux/generic/hack-${WF2_KERNEL_PATCHVER}/982-add-bcm-fullconenat-support.patch" \
