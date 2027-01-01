@@ -45,6 +45,11 @@ and vnstat start for traffic accounting. Netdata, irqbalance, mwan3, and UPnP
 are kept stopped until memory, interrupt distribution, WAN topology, and port
 mapping needs have been checked. These are first-boot software defaults; they
 do not claim WF2 hardware behavior has been tested.
+The image also includes `kmod-zram` and `zram-swap`; first boot configures a
+zram swap capacity equal to 25% of detected RAM (at least 32 MiB) and starts
+the swap service. The module and service are included only because the
+ImmortalWrt 25.12.3 kernel package definition builds `zsmalloc.ko` and
+`zram.ko` when `kmod-zram` is selected.
 
 The build imports WF2's four WCN36xx mac80211 backports for one STA plus one
 AP, and fixes the malformed hunk header in the WF2 power-save patch. With one

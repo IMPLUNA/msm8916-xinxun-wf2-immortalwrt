@@ -602,6 +602,21 @@ jobs:
             /etc/init.d/vnstat start >/dev/null 2>&1 || true
           fi
 
+          # Use a smaller 25%-of-RAM ZRAM capacity than the package's 50%
+          # fallback because this image carries modem and monitoring services.
+          if [ -x /etc/init.d/zram ]; then
+            RAM_KB="$(awk '/^MemTotal:/ { print $2; exit }' /proc/meminfo)"
+            if [ -n "$RAM_KB" ]; then
+              ZRAM_MB="$((RAM_KB / 4096))"
+              [ "$ZRAM_MB" -ge 32 ] || ZRAM_MB=32
+              uci -q set 'system.@system[0].zram_size_mb='"$ZRAM_MB"
+              uci -q set 'system.@system[0].zram_priority=100'
+              uci -q commit system
+              /etc/init.d/zram enable >/dev/null 2>&1 || true
+              /etc/init.d/zram start >/dev/null 2>&1 || true
+            fi
+          fi
+
           # Do not start heavier or topology-dependent daemons automatically.
           # Users can enable them after checking memory, WANs, and port mappings.
           for service in netdata irqbalance mwan3 miniupnpd; do
@@ -667,6 +682,8 @@ jobs:
           CONFIG_PACKAGE_watchcat=y
           CONFIG_PACKAGE_luci-app-watchcat=y
           CONFIG_PACKAGE_luci-i18n-watchcat-zh-cn=y
+          CONFIG_PACKAGE_kmod-zram=y
+          CONFIG_PACKAGE_zram-swap=y
           CONFIG_PACKAGE_luci-app-wol=y
           CONFIG_PACKAGE_luci-i18n-wol-zh-cn=y
           CONFIG_PACKAGE_luci-app-ttyd=y
@@ -790,6 +807,8 @@ jobs:
             CONFIG_PACKAGE_luci-app-turboacc \
             CONFIG_PACKAGE_luci-i18n-turboacc-zh-cn \
             CONFIG_PACKAGE_kmod-nft-fullcone \
+            CONFIG_PACKAGE_kmod-zram \
+            CONFIG_PACKAGE_zram-swap \
             CONFIG_PACKAGE_modemmanager \
             CONFIG_PACKAGE_libqmi-utils \
             CONFIG_PACKAGE_luci-proto-qmi; do
