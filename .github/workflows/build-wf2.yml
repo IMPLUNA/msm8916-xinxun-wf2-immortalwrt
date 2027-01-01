@@ -675,6 +675,7 @@ jobs:
             cat >> .config <<'IRQBALANCE_EOF'
           CONFIG_PACKAGE_irqbalance=y
           CONFIG_PACKAGE_luci-app-irqbalance=y
+          CONFIG_PACKAGE_luci-i18n-irqbalance-zh-cn=y
           IRQBALANCE_EOF
           fi
           make defconfig
@@ -699,7 +700,10 @@ jobs:
             }
           done
           if [ "${ENABLE_IRQBALANCE}" = "true" ]; then
-            for symbol in CONFIG_PACKAGE_irqbalance CONFIG_PACKAGE_luci-app-irqbalance; do
+            for symbol in \
+              CONFIG_PACKAGE_irqbalance \
+              CONFIG_PACKAGE_luci-app-irqbalance \
+              CONFIG_PACKAGE_luci-i18n-irqbalance-zh-cn; do
               grep -qx "${symbol}=y" .config || {
                 echo "irqbalance selection was removed by Kconfig: ${symbol}"
                 exit 1
