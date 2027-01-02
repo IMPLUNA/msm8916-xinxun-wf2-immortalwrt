@@ -822,8 +822,20 @@ jobs:
           text = text.replace(
               marker,
               marker
-              + "\tsed -i '/sys\\/cdefs\\.h/d' "
-              + "$(PKG_BUILD_DIR)/core/adbd/qemu_pipe.h\n",
+              + "\tmkdir -p $(PKG_BUILD_DIR)/core/adbd/sys && "
+              + "printf '%s\\n' "
+              + "'#ifndef OPENSTICK_MUSL_SYS_CDEFS_H' "
+              + "'#define OPENSTICK_MUSL_SYS_CDEFS_H' "
+              + "'#ifdef __cplusplus' "
+              + "'#define __BEGIN_DECLS extern \"C\" {' "
+              + "'#define __END_DECLS }' "
+              + "'#else' "
+              + "'#define __BEGIN_DECLS' "
+              + "'#define __END_DECLS' "
+              + "'#endif' "
+              + "'#define __RCSID(x)' "
+              + "'#endif' "
+              + "> $(PKG_BUILD_DIR)/core/adbd/sys/cdefs.h\n",
               1,
           )
           path.write_text(text)
