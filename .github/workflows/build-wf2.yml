@@ -822,7 +822,7 @@ jobs:
           text = text.replace(
               marker,
               marker
-              + "\tsed -i '/^#include <sys\\/cdefs.h>$$/d' "
+              + "\tsed -i '/sys\\/cdefs\\.h/d' "
               + "$(PKG_BUILD_DIR)/core/adbd/qemu_pipe.h\n",
               1,
           )
