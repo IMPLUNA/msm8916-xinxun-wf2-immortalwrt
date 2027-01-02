@@ -813,6 +813,10 @@ jobs:
 
           path = Path("feeds/openstick/utils/android-tools/Makefile")
           text = path.read_text()
+          text = text.replace(
+              "+kmod-usb-gadget-functionfs",
+              "+kmod-usb-gadget-fs",
+          )
           marker = "define Build/Compile\n"
           if text.count(marker) != 1:
               raise SystemExit(
@@ -980,6 +984,9 @@ jobs:
           CONFIG_PACKAGE_wifi-sta-late=y
           CONFIG_PACKAGE_luci-app-wifi-sta=y
           CONFIG_PACKAGE_wpad-mbedtls=y
+          # Keep the full supplicant used by late-STA and drop the profile's
+          # mutually exclusive basic wolfSSL provider.
+          # CONFIG_PACKAGE_wpad-basic-wolfssl is not set
           CONFIG_LUCI_LANG_zh_Hans=y
           CONFIG_PACKAGE_luci-theme-argon=y
           CONFIG_PACKAGE_luci-i18n-base-zh-cn=y
@@ -1204,6 +1211,10 @@ jobs:
               exit 1
             }
           done
+          if grep -qx 'CONFIG_PACKAGE_wpad-basic-wolfssl=y' .config; then
+            echo "Conflicting wpad-basic-wolfssl package remains selected."
+            exit 1
+          fi
           if [ "${ENABLE_DOCKER}" = "true" ]; then
             for symbol in \
               CONFIG_PACKAGE_dockerd \
