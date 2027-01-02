@@ -806,6 +806,29 @@ jobs:
             ./scripts/feeds install -a -p "${feed}"
           done
 
+          # The OpenStick adbd qemu_pipe header only includes glibc's cdefs.h;
+          # it uses none of that header's declarations and musl does not ship it.
+          python3 - <<'PY_ANDROID_TOOLS_MUSL'
+          from pathlib import Path
+
+          path = Path("feeds/openstick/utils/android-tools/Makefile")
+          text = path.read_text()
+          marker = "define Build/Compile\n"
+          if text.count(marker) != 1:
+              raise SystemExit(
+                  "Unexpected OpenStick android-tools compile recipe; "
+                  "refusing to apply the musl compatibility fix."
+              )
+          text = text.replace(
+              marker,
+              marker
+              + "\tsed -i '/^#include <sys\\/cdefs.h>$$/d' "
+              + "$(PKG_BUILD_DIR)/core/adbd/qemu_pipe.h\n",
+              1,
+          )
+          path.write_text(text)
+          PY_ANDROID_TOOLS_MUSL
+
           python3 - <<'PY_LUCI_ZRAM'
           from pathlib import Path
 
