@@ -1089,7 +1089,8 @@ jobs:
           if [ "${ENABLE_OPENAPPFILTER}" = "true" ]; then
             echo 'CONFIG_PACKAGE_luci-app-oaf=y' >> .config
           fi
-          if [ "${ENABLE_QMODEM}" = "true" ]; then
+          if [ "${ENABLE_QMODEM}" = "true" ] || \
+             [ "${ENABLE_QMODEM_TTL_FW4}" = "true" ]; then
             cat >> .config <<'QMODEM_EOF'
           CONFIG_PACKAGE_qmodem=y
           CONFIG_PACKAGE_luci-app-qmodem-next=y
@@ -1097,8 +1098,6 @@ jobs:
           fi
           if [ "${ENABLE_QMODEM_TTL_FW4}" = "true" ]; then
             cat >> .config <<'QMODEM_TTL_EOF'
-          CONFIG_PACKAGE_qmodem=y
-          CONFIG_PACKAGE_luci-app-qmodem-next=y
           CONFIG_PACKAGE_luci-app-qmodem-ttlfw4=y
           QMODEM_TTL_EOF
           fi
@@ -1207,6 +1206,23 @@ jobs:
               exit 1
             }
           done
+          if [ "${ENABLE_QMODEM}" = "true" ] || \
+             [ "${ENABLE_QMODEM_TTL_FW4}" = "true" ]; then
+            for symbol in \
+              CONFIG_PACKAGE_qmodem \
+              CONFIG_PACKAGE_luci-app-qmodem-next; do
+              grep -qx "${symbol}=y" .config || {
+                echo "QModem selection was removed by Kconfig: ${symbol}"
+                exit 1
+              }
+            done
+          fi
+          if [ "${ENABLE_QMODEM_TTL_FW4}" = "true" ]; then
+            grep -qx 'CONFIG_PACKAGE_luci-app-qmodem-ttlfw4=y' .config || {
+              echo "QModem TTL FW4 selection was removed by Kconfig."
+              exit 1
+            }
+          fi
           if [ "${ENABLE_IRQBALANCE}" = "true" ]; then
             for symbol in \
               CONFIG_PACKAGE_irqbalance \
