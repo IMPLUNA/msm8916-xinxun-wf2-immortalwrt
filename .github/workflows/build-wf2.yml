@@ -676,8 +676,25 @@ jobs:
               echo "ImmortalWrt conntrack patch does not provide the TurboACC-required chain events."
               exit 1
             }
+            grep -q '__nf_conntrack_eventmask_report' "${native_conntrack_patch}" || {
+              echo "ImmortalWrt conntrack patch does not contain the expected event helper."
+              exit 1
+            }
             rm -f "${turboacc_conntrack_patch}"
             echo "Using ImmortalWrt's native conntrack multi-registrant patch."
+            turboacc_unused_patch="target/linux/generic/hack-${WF2_KERNEL_PATCHVER}/951-disable-unused-functions.patch"
+            if test -e "${turboacc_unused_patch}"; then
+              grep -q '^+#ifndef CONFIG_NF_CONNTRACK_CHAIN_EVENTS$' "${turboacc_unused_patch}" || {
+                echo "Unexpected 951 unused-functions patch; refusing to remove it."
+                exit 1
+              }
+              grep -q '^--- a/net/netfilter/nf_conntrack_ecache.c$' "${turboacc_unused_patch}" || {
+                echo "951 unused-functions patch does not match the known TurboACC overlay."
+                exit 1
+              }
+              rm -f "${turboacc_unused_patch}"
+              echo "Removed TurboACC's stale helper guard; the native conntrack patch needs that helper."
+            fi
             turboacc_pernet_patch="target/linux/generic/hack-${WF2_KERNEL_PATCHVER}/954-net-conntrack-events-per-netns-ctnetlink-notifier.patch"
             if test -e "${turboacc_pernet_patch}"; then
               for marker in \
