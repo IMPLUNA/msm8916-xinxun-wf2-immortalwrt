@@ -7,52 +7,52 @@ on:
         description: "EasyTier ARM64 core and LuCI management"
         required: false
         type: boolean
-        default: false
+        default: true
       enable_openappfilter:
         description: "OpenAppFilter application identification and filtering"
         required: false
         type: boolean
-        default: false
+        default: true
       enable_qmodem:
         description: "QModem core and LuCI Next page (4G/QMI)"
         required: false
         type: boolean
-        default: false
+        default: true
       enable_qmodem_ttl_fw4:
         description: "QModem TTL controls for firewall4 (also enables QModem)"
         required: false
         type: boolean
-        default: false
+        default: true
       enable_sqm:
         description: "SQM queue management"
         required: false
         type: boolean
-        default: false
+        default: true
       enable_banip:
         description: "banIP firewall block lists"
         required: false
         type: boolean
-        default: false
+        default: true
       enable_ddns:
         description: "DDNS and LuCI management"
         required: false
         type: boolean
-        default: false
+        default: true
       enable_travelmate:
         description: "Alternate netifd-based Wi-Fi uplink manager (do not combine with late-STA)"
         required: false
         type: boolean
-        default: false
+        default: true
       enable_docker:
         description: "Docker daemon, CLI, Compose v2, and LuCI management (requires storage/RAM)"
         required: false
         type: boolean
-        default: false
+        default: true
       enable_irqbalance:
         description: "irqbalance service and LuCI management (service is not enabled by default)"
         required: false
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
@@ -64,6 +64,7 @@ env:
   WF2_SUPPORT_REF: 05d3cf2aff0bfc8ec0abdaf057215fc8504b378c
   STA_SUPPORT_REPO: https://github.com/akbar-npj/msm8916-openwrt.git
   STA_SUPPORT_REF: c9c30eebe1d4ece1f325ce120af2563680320cd7
+  OPENCLASH_REF: e553e82e01c697aefbe1555261a503f425e00ccd
   WF2_PROFILE: openstick-wf2
   WF2_KERNEL_PATCHVER: "6.12"
 
@@ -320,7 +321,13 @@ jobs:
             echo 'src-git istore https://github.com/linkease/istore.git;main' \
               >> feeds.conf.default
           fi
+          if ! grep -q '^src-git openclash ' feeds.conf.default; then
+            echo 'src-git openclash https://github.com/vernesong/OpenClash.git;master' \
+              >> feeds.conf.default
+          fi
           ./scripts/feeds update -a
+          git -C feeds/openclash checkout --detach "${OPENCLASH_REF}"
+          echo "Pinned OpenClash source: $(git -C feeds/openclash rev-parse HEAD)"
 
       - name: Add separate shutdown and advanced shutdown controls
         run: |
@@ -803,9 +810,12 @@ jobs:
         run: |
           cd immortalwrt
           ./scripts/feeds update -i
-          for feed in openstick istore packages luci routing telephony; do
+          for feed in openstick istore openclash packages luci routing telephony; do
             ./scripts/feeds install -a -p "${feed}"
           done
+          test -s feeds/openclash/luci-app-openclash/Makefile
+          test -n "$(find feeds/openclash/luci-app-openclash/po/zh-cn -maxdepth 1 -type f -name '*.po' -print -quit)"
+          echo "OpenClash feed commit: $(git -C feeds/openclash rev-parse HEAD)"
 
           # The OpenStick adbd qemu_pipe header only includes glibc's cdefs.h;
           # it uses none of that header's declarations and musl does not ship it.
@@ -963,7 +973,7 @@ jobs:
 
           # Do not start heavier or topology-dependent daemons automatically.
           # Users can enable them after checking memory, WANs, and port mappings.
-          for service in netdata irqbalance mwan3 miniupnpd; do
+          for service in netdata irqbalance mwan3 miniupnpd travelmate; do
             if [ -x "/etc/init.d/$service" ]; then
               "/etc/init.d/$service" stop >/dev/null 2>&1 || true
               "/etc/init.d/$service" disable >/dev/null 2>&1 || true
@@ -981,6 +991,8 @@ jobs:
           CONFIG_PACKAGE_luci=y
           CONFIG_PACKAGE_luci-compat=y
           CONFIG_PACKAGE_luci-app-store=y
+          CONFIG_PACKAGE_luci-app-openclash=y
+          CONFIG_PACKAGE_dnsmasq-full=y
           CONFIG_PACKAGE_luci-app-advanced-reboot=y
           CONFIG_PACKAGE_wifi-sta-late=y
           CONFIG_PACKAGE_luci-app-wifi-sta=y
@@ -1169,6 +1181,19 @@ jobs:
             CONFIG_PACKAGE_luci-i18n-cpufreq-zh-cn \
             CONFIG_PACKAGE_luci-app-turboacc \
             CONFIG_PACKAGE_luci-i18n-turboacc-zh-cn \
+            CONFIG_PACKAGE_luci-app-openclash \
+            CONFIG_PACKAGE_dnsmasq-full \
+            CONFIG_PACKAGE_dnsmasq_full_nftset \
+            CONFIG_PACKAGE_bash \
+            CONFIG_PACKAGE_curl \
+            CONFIG_PACKAGE_ca-bundle \
+            CONFIG_PACKAGE_ip-full \
+            CONFIG_PACKAGE_ruby \
+            CONFIG_PACKAGE_ruby-yaml \
+            CONFIG_PACKAGE_kmod-tun \
+            CONFIG_PACKAGE_unzip \
+            CONFIG_PACKAGE_kmod-inet-diag \
+            CONFIG_PACKAGE_kmod-nft-tproxy \
             CONFIG_PACKAGE_kmod-nft-fullcone \
             CONFIG_PACKAGE_kmod-zram \
             CONFIG_PACKAGE_zram-swap \
